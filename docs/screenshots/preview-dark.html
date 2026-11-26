@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Trawl Dark Preview</title>
+<link rel="stylesheet" href="../../popup.css">
+<style>
+  :root {
+    --bg: #000000;
+    --surface: #0a0a0a;
+    --border: #1a1a1a;
+    --border-hover: #2a2a2a;
+    --text: #e5e5e5;
+    --text-dim: #737373;
+    --text-muted: #525252;
+    --accent: #ffffff;
+    --btn-text: #000000;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div class="logo">TRAWL</div>
+    <div class="subtitle">COOKIE · HEADER · DATA</div>
+  </header>
+  <div class="row">
+    <div class="row-left">
+      <svg class="row-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a13 13 0 0 0 0 18" stroke-linecap="round"/></svg>
+      <span class="row-label">COOKIES</span>
+    </div>
+    <div class="row-right"><span class="row-value">20 items</span><button class="btn-ghost">Copy</button></div>
+  </div>
+  <div class="row">
+    <div class="row-left">
+      <svg class="row-icon" viewBox="0 0 24 24"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" stroke-linejoin="round"/></svg>
+      <span class="row-label">REQUEST</span>
+    </div>
+    <div class="row-right"><span class="row-value">POST /analytics/v2…</span><span class="dot active"></span><button class="btn-ghost">Copy</button></div>
+  </div>
+  <div class="row">
+    <div class="row-left">
+      <svg class="row-icon" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
+      <span class="row-label">STRUCTURED DATA</span>
+    </div>
+    <div class="row-right"><span class="row-value">4 sources · 18 paths</span><button class="btn-ghost">Copy</button></div>
+  </div>
+  <div class="select-row">
+    <div class="select-label">Export Format</div>
+    <div class="select-wrap">
+      <select>
+        <option>cURL</option>
+        <option selected>Python requests</option>
+        <option>Python httpx</option>
+        <option>Playwright</option>
+        <option>Scrapy</option>
+        <option>JS fetch</option>
+        <option>Raw JSON</option>
+        <option>Headers Text</option>
+        <option>cookies.txt</option>
+        <option>pandas</option>
+      </select>
+    </div>
+  </div>
+  <div class="download-row">
+    <button class="btn-ghost">Download</button>
+    <button class="btn-ghost">Save As...</button>
+  </div>
+  <footer>
+    <div class="status"></div>
+    <div class="session-row">
+      <button class="btn-ghost">Save Session</button>
+      <button class="btn-ghost">Restore</button>
+    </div>
+    <button class="btn-primary">CAPTURE</button>
+  </footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trawl</title>
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+<div class="container">
+
+  <header>
+    <div class="logo">TRAWL</div>
+    <div class="subtitle">COOKIE · HEADER · DATA</div>
+  </header>
+
+  <div class="row">
+    <div class="row-left">
+      <svg class="row-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a13 13 0 0 0 0 18" stroke-linecap="round"/></svg>
+      <span class="row-label">COOKIES</span>
+    </div>
+    <div class="row-right">
+      <span class="row-value" id="cookieCount">—</span>
+      <button class="btn-ghost" id="copyCookies" title="Copy cookies in the selected format">Copy</button>
+    </div>
+  </div>
+
+  <div class="row" id="requestRow" tabindex="0" role="button" aria-expanded="false" aria-controls="requestPicker" title="Click to pick a captured request">
+    <div class="row-left">
+      <svg class="row-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" stroke-linejoin="round"/></svg>
+      <span class="row-label">REQUEST</span>
+    </div>
+    <div class="row-right">
+      <span class="row-value" id="requestInfo">—</span>
+      <span class="dot" id="requestDot" title="Request captured"></span>
+      <button class="btn-ghost" id="copyHeaders" title="Copy request in the selected format">Copy</button>
+    </div>
+  </div>
+
+  <div class="request-picker" id="requestPicker" hidden></div>
+
+  <div class="row">
+    <div class="row-left">
+      <svg class="row-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
+      <span class="row-label">STRUCTURED DATA</span>
+    </div>
+    <div class="row-right">
+      <span class="row-value" id="dataInfo">—</span>
+      <button class="btn-ghost" id="copyData" title="Copy structured data in the selected format">Copy</button>
+    </div>
+  </div>
+
+  <div class="select-row">
+    <div class="select-label">Export Format</div>
+    <div class="select-wrap">
+      <select id="formatSelect" aria-label="Export format">
+        <option value="curl">cURL</option>
+        <option value="requests">Python requests</option>
+        <option value="httpx">Python httpx</option>
+        <option value="playwright">Playwright</option>
+        <option value="scrapy">Scrapy</option>
+        <option value="fetch">JS fetch</option>
+        <option value="json">Raw JSON</option>
+        <option value="headers">Headers Text</option>
+        <option value="cookies_txt">cookies.txt</option>
+        <option value="pandas">pandas</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="download-row">
+    <button class="btn-ghost" id="downloadExport">Download</button>
+    <button class="btn-ghost" id="saveAsExport">Save As...</button>
+  </div>
+
+  <footer>
+    <div class="status" id="status" aria-live="polite"></div>
+    <div class="session-row">
+      <button class="btn-ghost" id="saveSession">Save Session</button>
+      <button class="btn-ghost" id="restoreSession">Restore</button>
+    </div>
+    <button class="btn-primary" id="captureBtn">CAPTURE</button>
+  </footer>
+
+</div>
+<script src="exporters.js"></script>
+<script src="popup.js"></script>
+</body>
+</html>

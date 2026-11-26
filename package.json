@@ -1,0 +1,11 @@
+{
+  "name": "trawl-extension",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Local-only browser extension for scraping engineers.",
+  "scripts": {
+    "check": "node --check background.js && node --check content.js && node --check exporters.js && node --check popup.js",
+    "test": "node --test tests/exporters.test.mjs tests/content.test.mjs tests/background.test.mjs",
+    "verify": "npm run check && npm test"
+  }
+}
