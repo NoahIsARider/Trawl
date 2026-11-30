@@ -1,161 +1,112 @@
-(function () {
+/**
+ * Trawl service worker — the adapter, and nothing else.
+ *
+ * Before this file held the capture logic itself: one switch statement that
+ * filtered CDP events, built the records, fetched the bodies and wrote the
+ * session. Now it only translates. CDP and runtime messages become events on
+ * an in-process bus, and the processors decide what to do with them.
+ *
+ *   CDP ─┐
+ *        ├─▶ translate() ─▶ bus.emit(capture.* / network.*) ─▶ store, bodies
+ *   popup┘                                                        │
+ *                                       bus.emit(store.* / body.* / session.*)
+ *
+ * See lib/events.js for the two event families and why every processing event
+ * is advertised even when nothing subscribes.
+ */
+(function (global) {
   'use strict';
 
-  const MAX_REQUESTS = 80;
-  const MAX_BODY_CHARS = 200000;
+  if (typeof global.importScripts === 'function') {
+    global.importScripts(
+      'lib/events.js',
+      'lib/bus.js',
+      'lib/analysis.js',
+      'processors/store.js',
+      'processors/bodies.js',
+      'processors/session.js'
+    );
+  }
+
+  const events = global.TrawlEvents;
+  const analysis = global.TrawlAnalysis;
   const STORAGE_KEY = 'trawl.session';
-  const SIGNED_HEADER_PATTERN = /^(authorization|proxy-authorization|x-sign|x-signature|x-signed|x-csrf-token|x-xsrf-token|x-api-key|x-auth-token|x-access-token|x-amz-security-token)/i;
-  const LOGIN_COOKIE_PATTERN = /(session|token|auth|sid|uid|login|jwt|pass)/i;
+
+  const bus = global.TrawlBus.create();
+  const store = global.TrawlStore.create(bus);
+  const session = global.TrawlSession.create(bus, chrome.storage.local, STORAGE_KEY);
 
   let active = false;
   let currentTabId = null;
-  let requests = [];
 
-  function analyzeRequest(request) {
-    const entries = Object.entries((request && request.headers) || {}).map(([name, value]) => [
-      String(name).toLowerCase(),
-      Array.isArray(value) ? value.join(', ') : String(value == null ? '' : value)
-    ]);
-    const signedHeaders = entries
-      .filter(([name]) => SIGNED_HEADER_PATTERN.test(name))
-      .map(([name]) => name);
-    const cookieEntry = entries.find(([name]) => name === 'cookie');
-    const cookieNames = cookieEntry
-      ? cookieEntry[1].split(';').map((part) => part.trim().split('=')[0]).filter(Boolean)
-      : [];
-    const authCookieNames = cookieNames.filter((name) => LOGIN_COOKIE_PATTERN.test(name));
-    return {
-      signed: signedHeaders.length > 0,
-      signedHeaders,
-      hasCookie: cookieNames.length > 0,
-      authCookie: cookieNames.length > 0,
-      authCookieNames
-    };
-  }
+  global.TrawlBodies.attach(bus, {
+    source: () => ({ tabId: currentTabId }),
+    sendCommand: (target, method, params) =>
+      chrome.debugger.sendCommand(target, method, params)
+  });
 
-  function requestPath(url) {
-    try {
-      return new URL(String(url || '')).pathname;
-    } catch (_) {
-      return String(url || '');
-    }
-  }
+  // ─── CDP → events ────────────────────────────────────────────
 
-  function summarize(request) {
-    if (!request) return null;
-    return {
-      id: request.id,
-      url: request.url,
-      path: requestPath(request.url),
-      method: request.method,
-      status: request.status || null,
-      timestamp: request.timestamp,
-      error: request.error || null,
-      hasBody: Boolean(request.responseBody),
-      flags: request.flags
-    };
-  }
-
-  function findRequest(requestId) {
-    return requests.find((request) => request.id === requestId);
-  }
-
-  function trimBody(body) {
-    const text = String(body || '');
-    if (text.length <= MAX_BODY_CHARS) return { body: text, truncated: false };
-    return { body: text.slice(0, MAX_BODY_CHARS) + '\n[truncated by Trawl]', truncated: true };
-  }
-
-  async function readBody(source, requestId, item) {
-    try {
-      const result = await chrome.debugger.sendCommand(source, 'Network.getResponseBody', { requestId });
-      let body = String(result && result.body ? result.body : '');
-      if (result && result.base64Encoded && typeof atob === 'function') {
-        try {
-          body = atob(body);
-        } catch (_) {
-          item.bodyError = 'Binary body omitted';
-          return;
-        }
-      }
-      const limited = trimBody(body);
-      item.responseBody = limited.body;
-      item.bodyTruncated = limited.truncated;
-    } catch (error) {
-      item.bodyError = String(error && error.message ? error.message : error);
-    }
-  }
-
-  async function handleEvent(source, method, params) {
-    if (!active || !params || source.tabId !== currentTabId) return;
+  function translate(source, method, params) {
+    if (!active || !params || source.tabId !== currentTabId) return null;
 
     if (method === 'Network.requestWillBeSent') {
       const request = params.request || {};
       const type = params.type;
-      if (type !== 'XHR' && type !== 'Fetch') return;
-      const item = {
-        id: params.requestId,
+      if (type !== 'XHR' && type !== 'Fetch') return null;
+      return events.make(events.TYPES.NETWORK_REQUEST, {
+        requestId: params.requestId,
         url: String(request.url || ''),
         method: String(request.method || 'GET').toUpperCase(),
-        type,
+        requestType: type,
         headers: Object.assign({}, request.headers || {}),
         postData: typeof request.postData === 'string' ? request.postData : '',
-        status: null,
-        statusText: '',
-        responseHeaders: {},
-        responseBody: '',
-        timestamp: Date.now(),
-        error: null
-      };
-      item.flags = analyzeRequest(item);
-      requests.unshift(item);
-      if (requests.length > MAX_REQUESTS) requests.length = MAX_REQUESTS;
-
-      if (request.hasPostData && !item.postData) {
-        try {
-          const result = await chrome.debugger.sendCommand(source, 'Network.getRequestPostData', {
-            requestId: params.requestId
-          });
-          item.postData = String(result && result.postData ? result.postData : '');
-        } catch (_) {
-          item.postData = '';
-        }
-      }
-      return;
+        hasPostData: Boolean(request.hasPostData),
+        timestamp: Date.now()
+      });
     }
 
-    const item = findRequest(params.requestId);
-    if (!item) return;
-
     if (method === 'Network.requestWillBeSentExtraInfo') {
-      item.headers = Object.assign({}, item.headers, params.headers || {});
-      item.flags = analyzeRequest(item);
-      return;
+      return events.make(events.TYPES.NETWORK_HEADERS, {
+        requestId: params.requestId,
+        headers: Object.assign({}, params.headers || {})
+      });
     }
 
     if (method === 'Network.responseReceived') {
       const response = params.response || {};
-      item.status = response.status || null;
-      item.statusText = String(response.statusText || '');
-      item.mimeType = String(response.mimeType || '');
-      item.responseHeaders = Object.assign({}, response.headers || {});
-      return;
+      return events.make(events.TYPES.NETWORK_RESPONSE, {
+        requestId: params.requestId,
+        status: response.status || null,
+        statusText: String(response.statusText || ''),
+        mimeType: String(response.mimeType || ''),
+        headers: Object.assign({}, response.headers || {})
+      });
     }
 
     if (method === 'Network.responseReceivedExtraInfo') {
-      item.responseHeaders = Object.assign({}, item.responseHeaders, params.headers || {});
-      return;
+      return events.make(events.TYPES.NETWORK_RESPONSE_HEADERS, {
+        requestId: params.requestId,
+        headers: Object.assign({}, params.headers || {})
+      });
     }
 
     if (method === 'Network.loadingFinished') {
-      await readBody(source, params.requestId, item);
-      return;
+      if (!store.find(params.requestId)) return null;
+      return events.make(events.TYPES.NETWORK_FINISHED, { requestId: params.requestId });
     }
 
     if (method === 'Network.loadingFailed') {
-      item.error = String(params.errorText || 'Request failed');
+      return events.make(events.TYPES.NETWORK_FAILED, {
+        requestId: params.requestId,
+        error: String(params.errorText || 'Request failed')
+      });
     }
+
+    return null;
   }
+
+  // ─── Capture lifecycle ───────────────────────────────────────
 
   async function detachTab(tabIdToDetach) {
     try {
@@ -176,16 +127,19 @@
       currentTabId = tabIdToCapture;
     }
     active = true;
-    requests = [];
-    return { active: true, tabId: currentTabId, count: 0 };
+    bus.emit(events.make(events.TYPES.CAPTURE_STARTED, { tabId: currentTabId }));
+    return { active: true, tabId: currentTabId, count: store.count() };
   }
 
   async function stopCapture() {
     if (currentTabId !== null) await detachTab(currentTabId);
     active = false;
     currentTabId = null;
-    return { active: false, count: requests.length };
+    bus.emit(events.make(events.TYPES.CAPTURE_STOPPED, { count: store.count() }));
+    return { active: false, count: store.count() };
   }
+
+  // ─── Messages (commands) ─────────────────────────────────────
 
   async function handleMessage(message, sender) {
     const type = message && message.type;
@@ -204,55 +158,54 @@
 
     if (type === 'GET_CAPTURE_STATE') {
       return {
-        active,
+        active: active,
         tabId: currentTabId,
-        count: requests.length,
-        latest: summarize(requests[0])
+        count: store.count(),
+        latest: analysis.summarize(store.latest())
       };
     }
 
-    if (type === 'GET_REQUESTS') {
-      return { requests: requests.map(summarize) };
-    }
+    if (type === 'GET_REQUESTS') return { requests: store.summaries() };
 
-    if (type === 'GET_REQUEST') {
-      return { request: findRequest(message.id) || null };
-    }
+    if (type === 'GET_REQUEST') return { request: store.find(message.id) || null };
 
-    if (type === 'GET_LATEST') {
-      return requests[0] || null;
-    }
+    if (type === 'GET_LATEST') return store.latest() || null;
 
     if (type === 'SAVE_SESSION') {
-      const session = Object.assign(
-        { version: 1, savedAt: Date.now() },
-        message.session || {}
-      );
-      await chrome.storage.local.set({ [STORAGE_KEY]: session });
-      return { ok: true, session };
+      const saved = await session.save(message.session);
+      return { ok: true, session: saved };
     }
 
-    if (type === 'LOAD_SESSION') {
-      const result = await chrome.storage.local.get(STORAGE_KEY);
-      return { session: result[STORAGE_KEY] || null };
-    }
+    if (type === 'LOAD_SESSION') return { session: await session.load() };
 
     if (type === 'CLEAR_SESSION') {
-      await chrome.storage.local.remove(STORAGE_KEY);
+      await session.clear();
       return { ok: true };
     }
 
     return { ok: false, error: 'Unknown message type' };
   }
 
+  // ─── Listener registration ───────────────────────────────────
+
   chrome.debugger.onEvent.addListener((source, method, params) => {
-    Promise.resolve(handleEvent(source, method, params)).catch(() => {});
+    try {
+      const event = translate(source, method, params);
+      if (event) bus.emit(event);
+    } catch (error) {
+      // A malformed CDP payload must not take the listener down.
+      bus.emit(events.make(events.TYPES.NETWORK_FAILED, {
+        requestId: params && params.requestId,
+        error: String(error && error.message ? error.message : error)
+      }));
+    }
   });
 
   chrome.debugger.onDetach.addListener((source) => {
     if (source.tabId === currentTabId) {
       active = false;
       currentTabId = null;
+      bus.emit(events.make(events.TYPES.CAPTURE_STOPPED, { count: store.count() }));
     }
   });
 
@@ -263,9 +216,11 @@
     return true;
   });
 
-  globalThis.TrawlBackground = {
-    analyzeRequest,
-    summarize,
-    getSnapshot: () => ({ active, tabId: currentTabId, requests })
+  global.TrawlBackground = {
+    analyzeRequest: analysis.analyzeRequest,
+    summarize: analysis.summarize,
+    getSnapshot: () => ({ active: active, tabId: currentTabId, requests: store.all() }),
+    bus: bus,
+    store: store
   };
-})();
+})(typeof globalThis !== 'undefined' ? globalThis : this);

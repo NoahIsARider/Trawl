@@ -61,6 +61,17 @@ function loadBackground() {
     setTimeout
   };
   vm.createContext(sandbox);
+  // The worker loads its processors with importScripts; the sandbox evaluates
+  // the same files into the same context so the wiring under test is the real one.
+  sandbox.importScripts = (...paths) => {
+    for (const path of paths) {
+      vm.runInContext(
+        readFileSync(new URL('../' + path, import.meta.url), 'utf8'),
+        sandbox,
+        { filename: path }
+      );
+    }
+  };
   vm.runInContext(code, sandbox);
 
   const send = (message) => new Promise((resolve) => {

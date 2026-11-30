@@ -147,15 +147,40 @@ trawl/
 ├── popup.html
 ├── popup.css
 ├── popup.js
-├── background.js
+├── background.js       # service worker: adapts CDP and messages into events
 ├── content.js
 ├── exporters.js
+├── lib/
+│   ├── events.js       # the event contract
+│   ├── bus.js          # in-process event bus
+│   └── analysis.js     # pure request analysis (flags, summaries)
+├── processors/
+│   ├── store.js        # owns the captured-request list
+│   ├── bodies.js       # reads request/response payloads from the debugger
+│   └── session.js      # durable sessions in chrome.storage.local
 ├── icons/
 ├── tools/
 └── tests/
 ```
 
 `exporters.js` contains all ten code generators and is kept separate so every format can be unit tested.
+
+### Architecture, in five lines
+
+```text
+Style: event-driven inside one process (MV3 service worker, no broker).
+Drivers: a slow body fetch must not stall the CDP stream, and new exporters must plug in without edits.
+Given up: no event ordering guarantee beyond subscriber order, and no replay across worker restarts.
+Boundaries: only processors/store.js mutates the request list; only background.js translates CDP; every processor event is advertised even with no subscriber.
+Re-evaluate if: capture moves to a backend, or events must survive a worker restart.
+```
+
+`background.js` no longer captures anything itself. It translates CDP events and popup messages into two families of events on an in-process bus:
+
+- **initiating** — `capture.started`, `capture.stopped`, `network.request`, `network.headers`, `network.response`, `network.response-headers`, `network.finished`, `network.failed`. These come from the browser or from a command.
+- **processing** — `store.captured`, `store.updated`, `store.dropped`, `body.captured`, `body.skipped`, `session.saved`, `session.cleared`. These advertise what a processor did.
+
+Every processing event fires even when nothing listens, which is the extension hook: a future badge counter or live-file writer subscribes and the emitter never learns about it. A handler that throws or rejects is recorded in `bus.failures()` and cannot break the other handlers or the emitter.
 
 ## Development and tests
 
@@ -176,6 +201,8 @@ The test suite covers:
 - All ten export formats
 - Generated Python syntax
 - Download target and file name mapping
+- Event bus error isolation and late-subscriber behaviour (`tests/events.test.mjs`)
+- Store eviction, header merging, body-read failures, session events
 
 Manual acceptance cases are in:
 
