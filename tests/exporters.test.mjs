@@ -172,3 +172,23 @@ test('generated Python code parses when Python is available', (t) => {
     assert.equal(result.status, 0, format + ': ' + result.stderr);
   }
 });
+
+test('safe templates omit captured values across every format and export target', () => {
+  const captured = structuredClone(bundle);
+  captured.request.url = 'https://user-secret:pass-secret@private-secret.test/path-secret?q=query-secret#fragment-secret';
+  captured.request.headers['X-Api-Key'] = 'header-secret';
+  captured.request.postData = 'body-secret';
+  captured.request.responseBody = 'response-secret';
+  captured.cookies[0].value = 'cookie-secret';
+  captured.data.nextData.secret = 'page-secret';
+  captured.paths = ['path-secret'];
+  const safe = E.safeTemplate(captured);
+  for (const { value: format } of E.FORMATS) {
+    for (const target of ['bundle', 'cookies', 'request', 'data']) {
+      assert.doesNotMatch(E.formatForPart(safe, format, target), /-secret/);
+    }
+  }
+  assert.equal(safe.request.method, 'POST');
+  assert.equal(safe.request.url, 'https://example.invalid/replace-with-endpoint');
+  assert.equal(captured.cookies[0].value, 'cookie-secret');
+});

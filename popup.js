@@ -18,6 +18,9 @@
   const downloadExportBtn = document.getElementById('downloadExport');
   const saveAsExportBtn = document.getElementById('saveAsExport');
 
+  const includeCapturedValues = document.getElementById('includeCapturedValues');
+  const exportPreview = document.getElementById('exportPreview');
+
   const FORMAT_KEY = 'trawl.format';
   const SOURCE_KEYS = ['jsonLd', 'nextData', 'nuxtData', 'tables', 'cards', 'meta'];
 
@@ -249,6 +252,17 @@
     };
   }
 
+  function exportBundle() {
+    const captured = bundle();
+    return includeCapturedValues.checked ? captured : globalThis.TrawlExporters.safeTemplate(captured);
+  }
+
+  includeCapturedValues.addEventListener('change', () => {
+    exportPreview.textContent = includeCapturedValues.checked
+      ? 'Raw export may contain account credentials and private page data.'
+      : 'Safe template omits captured URLs, headers, cookies, bodies and page data.';
+  });
+
   function formatLabel() {
     const option = formatSelect.options[formatSelect.selectedIndex];
     return option ? option.text : formatSelect.value;
@@ -280,7 +294,7 @@
     const format = formatSelect.value;
     const target = globalThis.TrawlExporters.exportTargetFor(format);
     if (target === 'request' || target === 'bundle') await ensureRequest();
-    const output = globalThis.TrawlExporters.formatForPart(bundle(), format, target);
+    const output = globalThis.TrawlExporters.formatForPart(exportBundle(), format, target);
     if (!output) {
       setStatus('Nothing to export');
       return;
@@ -361,20 +375,20 @@
 
   copyCookies.addEventListener('click', (event) => {
     event.stopPropagation();
-    const output = globalThis.TrawlExporters.formatForPart(bundle(), formatSelect.value, 'cookies');
+    const output = globalThis.TrawlExporters.formatForPart(exportBundle(), formatSelect.value, 'cookies');
     copyText(output, 'cookies (' + formatLabel() + ')');
   });
 
   copyHeaders.addEventListener('click', async (event) => {
     event.stopPropagation();
     await ensureRequest();
-    const output = globalThis.TrawlExporters.formatForPart(bundle(), formatSelect.value, 'request');
+    const output = globalThis.TrawlExporters.formatForPart(exportBundle(), formatSelect.value, 'request');
     copyText(output, 'request (' + formatLabel() + ')');
   });
 
   copyData.addEventListener('click', (event) => {
     event.stopPropagation();
-    const output = globalThis.TrawlExporters.formatForPart(bundle(), formatSelect.value, 'data');
+    const output = globalThis.TrawlExporters.formatForPart(exportBundle(), formatSelect.value, 'data');
     copyText(output, 'data (' + formatLabel() + ')');
   });
 
@@ -392,6 +406,11 @@
       session: Object.assign({}, bundle(), { url: state.request && state.request.url ? state.request.url : '' })
     });
     setStatus(response.ok ? 'Session saved locally' : 'Save failed');
+  });
+
+  document.getElementById('clearSavedSession').addEventListener('click', async () => {
+    const response = await send({ type: 'CLEAR_SESSION' });
+    setStatus(response.ok ? 'Saved session cleared' : 'Clear failed');
   });
 
   restoreSessionBtn.addEventListener('click', async () => {
