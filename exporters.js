@@ -340,6 +340,23 @@
     pandas
   };
 
+  function safeTemplate(bundle) {
+    const captured = bundle || {};
+    const request = captured.request;
+    const method = String(request && request.method || 'GET').toUpperCase();
+    const methods = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'];
+    return {
+      cookies: [],
+      request: request ? {
+        url: 'https://example.invalid/replace-with-endpoint',
+        method: methods.includes(method) ? method : 'GET',
+        headers: {}
+      } : null,
+      data: null,
+      paths: []
+    };
+  }
+
   function formatBundle(bundle, format) {
     const fn = IMPLEMENTATIONS[format] || IMPLEMENTATIONS.json;
     return fn(bundle || {});
@@ -399,6 +416,7 @@
     pythonLiteral,
     formatBundle,
     formatForPart,
+    safeTemplate,
     exportTargetFor,
     exportFileName
   };
