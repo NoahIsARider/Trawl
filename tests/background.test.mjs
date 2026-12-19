@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import vm from 'node:vm';
 
-function loadBackground() {
+function loadBackground(clock = Date) {
   const code = readFileSync(new URL('../background.js', import.meta.url), 'utf8');
   const debuggerListeners = [];
   const detachListeners = [];
@@ -50,7 +50,7 @@ function loadBackground() {
     Array,
     Map,
     Set,
-    Date,
+    Date: clock,
     String,
     Number,
     Boolean,
@@ -188,4 +188,20 @@ test('stopping capture detaches the debugger and keeps captured data', async () 
 
   detachListeners[0]({ tabId: 7 }, 'another_extension');
   assert.equal(sandbox.TrawlBackground.getSnapshot().active, false);
+});
+
+test('a saved session expires after 24 hours and cannot supply its own save time', async () => {
+  let time = 10000;
+  class Clock extends Date {
+    static now() { return time; }
+  }
+  const { send } = loadBackground(Clock);
+  const saved = await send({ type: 'SAVE_SESSION', session: { savedAt: 0, cookies: [] } });
+  assert.equal(saved.session.savedAt, time);
+  time += 24 * 60 * 60 * 1000 - 1;
+  assert.ok((await send({ type: 'LOAD_SESSION' })).session);
+  time += 1;
+  assert.equal((await send({ type: 'LOAD_SESSION' })).session, null);
+  time -= 1;
+  assert.equal((await send({ type: 'LOAD_SESSION' })).session, null);
 });

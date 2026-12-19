@@ -68,6 +68,9 @@
     </div>
   </div>
 
+  <label><input type="checkbox" id="includeCapturedValues"> Include captured values</label>
+  <div id="exportPreview" aria-live="polite">Safe template omits captured URLs, headers, cookies, bodies and page data.</div>
+
   <div class="download-row">
     <button class="btn-ghost" id="downloadExport">Download</button>
     <button class="btn-ghost" id="saveAsExport">Save As...</button>
@@ -78,6 +81,7 @@
     <div class="session-row">
       <button class="btn-ghost" id="saveSession">Save Session</button>
       <button class="btn-ghost" id="restoreSession">Restore</button>
+      <button class="btn-ghost" id="clearSavedSession">Clear saved</button>
     </div>
     <button class="btn-primary" id="captureBtn">CAPTURE</button>
   </footer>

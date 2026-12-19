@@ -8,13 +8,23 @@
 (function (global) {
   'use strict';
 
-  function createSession(bus, storage, key) {
+  const SESSION_MAX_AGE = 24 * 60 * 60 * 1000;
+
+  function createSession(bus, storage, key, now = Date.now) {
     const events = global.TrawlEvents;
+    let pending = Promise.resolve();
+
+    function serialize(operation) {
+      const next = pending.then(operation);
+      pending = next.catch(() => {});
+      return next;
+    }
 
     async function save(payload) {
       const session = Object.assign(
-        { version: 1, savedAt: Date.now() },
-        payload || {}
+        {},
+        payload || {},
+        { version: 1, savedAt: now() }
       );
       await storage.set({ [key]: session });
       bus.emit(events.make(events.TYPES.SESSION_SAVED, { savedAt: session.savedAt }));
@@ -23,7 +33,13 @@
 
     async function load() {
       const result = await storage.get(key);
-      return result[key] || null;
+      const session = result[key];
+      if (!session) return null;
+      if (!Number.isFinite(session.savedAt) || now() - session.savedAt >= SESSION_MAX_AGE) {
+        await clear();
+        return null;
+      }
+      return session;
     }
 
     async function clear() {
@@ -31,7 +47,12 @@
       bus.emit(events.make(events.TYPES.SESSION_CLEARED, {}));
     }
 
-    return { save: save, load: load, clear: clear, key: key };
+    return {
+      save: (payload) => serialize(() => save(payload)),
+      load: () => serialize(load),
+      clear: () => serialize(clear),
+      key
+    };
   }
 
   global.TrawlSession = { create: createSession };

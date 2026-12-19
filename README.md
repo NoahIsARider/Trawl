@@ -224,3 +224,15 @@ tests/MANUAL_TEST_CASES.md
 
 MIT. See [LICENSE](LICENSE).
 
+
+### Safe export
+
+Copy, Download and Save As start in safe-template mode each time the popup
+opens. The template preserves a standard HTTP method and uses an
+`example.invalid` endpoint. Captured URLs, cookies, headers, bodies and
+structured page data are omitted. Enable **Include captured values** in the
+popup to export the original capture for local use. The popup previews the
+data categories excluded from the template and flags the risk of raw export.
+
+Saved sessions can be removed with **Clear saved**. Sessions older than
+24 hours are discarded on restore.
